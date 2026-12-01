@@ -2,50 +2,63 @@
 
 Projet de programmation C avancée 2026-2027.
 
-Application console en C qui gère un parking de capacité limitée : véhicules, places,
-entrées/sorties, file d'attente automatique et statistiques.
+Application GTK3 en C qui gère un parking de capacité limitée : véhicules, places,
+entrées/sorties, file d'attente automatique, facturation, sauvegarde et statistiques.
 
 ## Fonctionnalités
 
-### Modules obligatoires
+### Interface graphique GTK3
+
+- Affichage des places et de leur état
+- Entrée d'un véhicule avec plaque, propriétaire et type
+- Sortie d'un véhicule
+- Recherche dans le parking ou la file d'attente
+- Affichage de la file d'attente
+- Statistiques d'utilisation et recettes
+- Sauvegarde et chargement des données
+
+Quand le parking est plein, le véhicule est placé dans la file d'attente. À chaque sortie,
+le premier véhicule de la file prend automatiquement la place libérée.
+
+### Modules
+
 | Module | Fichiers | Structure de données |
 |---|---|---|
 | Gestion des véhicules | `vehicule.c/.h`, `parking.c` | `struct Vehicule` |
-| Entrées et sorties | `parking.c` (`entrerVehicule`, `sortirVehicule`) | - |
+| Entrées et sorties | `parking.c` | Place et file FIFO |
 | Places de stationnement | `parking.c/.h` | Tableau dynamique de `Place` |
-| File d'attente | `file_attente.c/.h` | File FIFO en liste chaînée |
+| File d'attente | `file_attente.c/.h` | Liste chaînée FIFO |
+| Facturation | `facturation.c/.h` | Tarif horaire par type |
+| Sauvegarde | `sauvegarde.c/.h` | Fichier binaire `data/parking.dat` |
 | Statistiques | `stats.c/.h` | `struct Stats` |
 
-Quand le parking est plein, le véhicule est mis en file d'attente. À chaque sortie, le
-premier véhicule de la file prend automatiquement la place libérée.
+## Prérequis
 
-### Modules complémentaires
-1. **Facturation** (`facturation.c/.h`)
-   - *Besoin* : un parking réel doit facturer le stationnement.
-   - *Fonctionnalités* : tarif horaire par type de véhicule, 15 min gratuites, heure entamée due, ticket de sortie, recettes cumulées dans les statistiques.
-   - *Structure* : tableau de tarifs indexé par `TypeVehicule`.
-   - *Sous-programmes* : `calculerTarif` (logique pure, testable) et `afficherTicket` (affichage séparé).
-2. **Sauvegarde / chargement** (`sauvegarde.c/.h`)
-   - *Besoin* : ne pas perdre l'état du parking à la fermeture du programme.
-   - *Fonctionnalités* : sauvegarde et rechargement binaire (places, file, statistiques) ; chargement automatique au démarrage.
-   - *Structure* : fichier binaire `data/parking.dat` (`fwrite`/`fread`).
-   - *Sous-programmes* : `sauvegarderParking`, `chargerParking` (validation des données lues).
+### Linux/Debian/Ubuntu
 
-## Organisation
+```bash
+sudo apt update
+sudo apt install build-essential libgtk-3-dev
 ```
-include/   fichiers d'en-tête (.h)
-src/       code source (.c)
-data/      fichier de sauvegarde
-Makefile
-```
+
+La compilation utilise le compilateur GCC et les bibliothèques de développement GTK3.
 
 ## Compilation et exécution
+
 ```bash
 make
 ./parking
 ```
-La capacité se règle avec la constante `CAPACITE` dans `src/main.c`.
+
+Pour supprimer les fichiers compilés :
+
+```bash
+make clean
+```
+
+La capacité du parking est définie par la constante `CAPACITE` dans `main.c`.
 
 ## Auteurs
+
 - Nom 1
 - Nom 2
