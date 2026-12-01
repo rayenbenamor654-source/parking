@@ -1,7 +1,7 @@
 #include <gtk/gtk.h>
 #include <sys/stat.h>
 #include <stdio.h>
-#include <stdlib>
+#include <stdlib.h>
 #include <string.h>
 
 #include "parking.h"
@@ -37,8 +37,8 @@ static void refresh(App *app) {
         char number[16];
         g_snprintf(number, sizeof number, "%d", place->numero);
 
+        gtk_list_store_append(app->places_store, &iter);
         if (place->occupee) {
-            gtk_list_store_append(app->places_store, &iter);
             gtk_list_store_set(app->places_store, &iter,
                 0, number,
                 1, place->vehicule.plaque,
@@ -46,7 +46,6 @@ static void refresh(App *app) {
                 3, place->vehicule.proprietaire,
                 -1);
         } else {
-            gtk_list_store_append(app->places_store, &iter);
             gtk_list_store_set(app->places_store, &iter,
                 0, number, 1, "Libre", 2, "-", 3, "-", -1);
         }
@@ -59,10 +58,10 @@ static void refresh(App *app) {
         gtk_text_buffer_set_text(buffer, "File d'attente vide.", -1);
     } else {
         GtkTextIter end;
-        gtk_text_buffer_get_end_iter(buffer, &end);
         char title[128];
         g_snprintf(title, sizeof title,
                    "File d'attente (%d vehicule(s))\n", app->parking.attente.taille);
+        gtk_text_buffer_get_end_iter(buffer, &end);
         gtk_text_buffer_insert(buffer, &end, title, -1);
 
         int position = 1;
@@ -102,25 +101,30 @@ static void refresh(App *app) {
 static void on_entree(GtkWidget *widget, gpointer data) {
     (void)widget;
     App *app = data;
-    const char *plaque = gtk_entry_get_text(GTK_ENTRY(app->plaque_entree));
-    const char *proprietaire = gtk_entry_get_text(GTK_ENTRY(app->proprietaire));
 
-    if (!plaque || !g_strstrip(g_strdup(plaque))[0]) {
+    char *plaque = g_strdup(gtk_entry_get_text(GTK_ENTRY(app->plaque_entree)));
+    char *proprietaire = g_strdup(gtk_entry_get_text(GTK_ENTRY(app->proprietaire)));
+    g_strstrip(plaque);
+    g_strstrip(proprietaire);
+
+    if (plaque[0] == '\0') {
         set_status(app, "Veuillez saisir une plaque valide.");
+        g_free(plaque);
+        g_free(proprietaire);
         return;
     }
 
     Vehicule vehicle = creerVehicule(plaque,
         (TypeVehicule)gtk_combo_box_get_active(GTK_COMBO_BOX(app->type)),
-        proprietaire ? proprietaire : "");
+        proprietaire);
 
     int result = entrerVehicule(&app->parking, vehicle);
     if (result == 1) {
+        int index = trouverPlace(&app->parking, plaque);
         char message[128];
-        int place = trouverPlace(&app->parking, plaque);
         g_snprintf(message, sizeof message,
                    "Vehicule %s gare a la place %d.", plaque,
-                   place >= 0 ? app->parking.places[place].numero : 0);
+                   index >= 0 ? app->parking.places[index].numero : 0);
         set_status(app, message);
     } else if (result == 0) {
         char message[128];
@@ -135,13 +139,17 @@ static void on_entree(GtkWidget *widget, gpointer data) {
 
     gtk_entry_set_text(GTK_ENTRY(app->plaque_entree), "");
     gtk_entry_set_text(GTK_ENTRY(app->proprietaire), "");
+    g_free(plaque);
+    g_free(proprietaire);
     refresh(app);
 }
 
 static void on_sortie(GtkWidget *widget, gpointer data) {
     (void)widget;
     App *app = data;
-    const char *plaque = gtk_entry_get_text(GTK_ENTRY(app->plaque_sortie));
+
+    char *plaque = g_strdup(gtk_entry_get_text(GTK_ENTRY(app->plaque_sortie)));
+    g_strstrip(plaque);
 
     if (!sortirVehicule(&app->parking, plaque)) {
         set_status(app, "Vehicule introuvable dans le parking.");
@@ -153,20 +161,23 @@ static void on_sortie(GtkWidget *widget, gpointer data) {
     }
 
     gtk_entry_set_text(GTK_ENTRY(app->plaque_sortie), "");
+    g_free(plaque);
     refresh(app);
 }
 
 static void on_recherche(GtkWidget *widget, gpointer data) {
     (void)widget;
     App *app = data;
-    const char *plaque = gtk_entry_get_text(GTK_ENTRY(app->plaque_recherche));
+
+    char *plaque = g_strdup(gtk_entry_get_text(GTK_ENTRY(app->plaque_recherche)));
+    g_strstrip(plaque);
 
     int place = trouverPlace(&app->parking, plaque);
     if (place >= 0) {
         char message[512];
         Place *p = &app->parking.places[place];
         g_snprintf(message, sizeof message,
-            "Trouve a la place %d: %s | %s | Propriétaire: %s",
+            "Trouve a la place %d: %s | %s | Proprietaire: %s",
             p->numero, p->vehicule.plaque, nomType(p->vehicule.type),
             p->vehicule.proprietaire);
         set_status(app, message);
@@ -181,6 +192,8 @@ static void on_recherche(GtkWidget *widget, gpointer data) {
             set_status(app, "Vehicule introuvable.");
         }
     }
+
+    g_free(plaque);
 }
 
 static void assurer_repertoire(void) {
@@ -211,7 +224,6 @@ static GtkWidget *create_places_view(App *app) {
         G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
 
     GtkWidget *view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(app->places_store));
-    g_object_unref(app->places_store);
 
     const char *titles[] = {"Place", "Plaque / état", "Type", "Propriétaire"};
     for (int i = 0; i < 4; i++) {
@@ -224,6 +236,13 @@ static GtkWidget *create_places_view(App *app) {
     return view;
 }
 
+static void app_destroy(GtkWidget *widget, gpointer data) {
+    (void)widget;
+    App *app = data;
+    detruireParking(&app->parking);
+    g_free(app);
+}
+
 static void activate(GtkApplication *gtk_app, gpointer data) {
     (void)data;
     App *app = g_new0(App, 1);
@@ -233,12 +252,15 @@ static void activate(GtkApplication *gtk_app, gpointer data) {
         g_free(app);
         return;
     }
+
+    assurer_repertoire();
     if (chargerParking(&app->parking, FICHIER))
         g_print("Donnees chargees depuis %s\n", FICHIER);
 
     app->window = gtk_application_window_new(gtk_app);
     gtk_window_set_title(GTK_WINDOW(app->window), "Parking intelligent");
     gtk_window_set_default_size(GTK_WINDOW(app->window), 900, 620);
+    g_signal_connect(app->window, "destroy", G_CALLBACK(app_destroy), app);
 
     GtkWidget *root = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
     gtk_container_set_border_width(GTK_CONTAINER(root), 12);
@@ -291,15 +313,16 @@ static void activate(GtkApplication *gtk_app, gpointer data) {
     gtk_combo_box_set_active(GTK_COMBO_BOX(app->type), 0);
     gtk_grid_attach(GTK_GRID(form), app->type, 1, 2, 2, 1);
 
-    GtkWidget *enter_button = gtk_button_new_with_label("Entrée");
+    GtkWidget *enter_button = gtk_button_new_with_label("Entree");
     g_signal_connect(enter_button, "clicked", G_CALLBACK(on_entree), app);
     gtk_grid_attach(GTK_GRID(form), enter_button, 0, 3, 3, 1);
 
     gtk_grid_attach(GTK_GRID(form), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), 0, 4, 3, 1);
 
-    gtk_grid_attach(GTK_GRID(form), gtk_label_new("Plaque à sortir:"), 0, 5, 1, 1);
+    gtk_grid_attach(GTK_GRID(form), gtk_label_new("Plaque a sortir:"), 0, 5, 1, 1);
     app->plaque_sortie = gtk_entry_new();
     gtk_grid_attach(GTK_GRID(form), app->plaque_sortie, 1, 5, 2, 1);
+
     GtkWidget *exit_button = gtk_button_new_with_label("Sortie");
     g_signal_connect(exit_button, "clicked", G_CALLBACK(on_sortie), app);
     gtk_grid_attach(GTK_GRID(form), exit_button, 0, 6, 3, 1);
@@ -307,6 +330,7 @@ static void activate(GtkApplication *gtk_app, gpointer data) {
     gtk_grid_attach(GTK_GRID(form), gtk_label_new("Rechercher:"), 0, 7, 1, 1);
     app->plaque_recherche = gtk_entry_new();
     gtk_grid_attach(GTK_GRID(form), app->plaque_recherche, 1, 7, 2, 1);
+
     GtkWidget *search_button = gtk_button_new_with_label("Rechercher");
     g_signal_connect(search_button, "clicked", G_CALLBACK(on_recherche), app);
     gtk_grid_attach(GTK_GRID(form), search_button, 0, 8, 3, 1);
@@ -335,21 +359,12 @@ static void activate(GtkApplication *gtk_app, gpointer data) {
     gtk_box_pack_end(GTK_BOX(right), app->status, FALSE, FALSE, 4);
 
     refresh(app);
-
-    g_object_set_data_full(G_OBJECT(app->window), "parking-app", app,
-        (GDestroyNotify)g_free);
-
-    g_signal_connect(app->window, "destroy", G_CALLBACK(+[](GtkWidget *widget, gpointer data) {
-        (void)widget;
-        App *a = g_object_get_data(G_OBJECT(a), "parking-app");
-        (void)a;
-    }), app);
-
     gtk_widget_show_all(app->window);
 }
 
 int main(int argc, char **argv) {
-    GtkApplication *gtk_app = gtk_application_new("tn.parking.smart", G_APPLICATION_DEFAULT_FLAGS);
+    GtkApplication *gtk_app = gtk_application_new(
+        "tn.parking.smart", G_APPLICATION_FLAGS_NONE);
     g_signal_connect(gtk_app, "activate", G_CALLBACK(activate), NULL);
     int status = g_application_run(G_APPLICATION(gtk_app), argc, argv);
     g_object_unref(gtk_app);
